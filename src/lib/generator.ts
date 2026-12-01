@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { invalidateGeneratedDestinations } from './watch.js'
-import type { Change } from '../types.js'
+import type { Change, DocSection, MarkdownDoc } from '../types.js'
 import type { ResolvedOptions } from './options.js'
 import { logError, logInfo, logWarn } from './logger.js'
 import { readOpenSpecFolder } from './reader.js'
@@ -9,6 +9,8 @@ import { rewriteRelativeLinks } from './links.js'
 import {
   generateChangeIndexPage,
   generateChangesIndexPage,
+  generateDocItemIndexPage,
+  generateDocSectionIndexPage,
   generateRootIndexPage,
   generateSpecPage,
   generateSpecsIndexPage,
@@ -127,6 +129,43 @@ function renderChangePages(
 }
 
 /**
+ * Renders one OpenSpec v2 doc section (explorations/, initiatives/, work/):
+ * a section index page, copies of all root documents, and per item an index
+ * page plus copies of its documents. Like change artifacts, a document is
+ * never copied onto itself when specDir and outDir overlap.
+ */
+function renderDocSection(section: DocSection, options: ResolvedOptions): OutputFile[] {
+  const files: OutputFile[] = []
+  if (section.rootDocs.length === 0 && section.items.length === 0) return files
+  const sectionOutDir = path.join(options.absoluteOutDir, section.key)
+
+  files.push({
+    rel: toRel(options.absoluteOutDir, path.join(sectionOutDir, 'index.md')),
+    content: generateDocSectionIndexPage(section, options.outDir),
+  })
+
+  const copyDoc = (doc: MarkdownDoc, destDir: string): void => {
+    const destFile = path.join(destDir, doc.rel)
+    if (path.resolve(doc.abs) === path.resolve(destFile)) return
+    files.push({
+      rel: toRel(options.absoluteOutDir, destFile),
+      content: rewriteRelativeLinks(fs.readFileSync(doc.abs, 'utf-8'), doc.abs, options.specDir, options.outDir),
+    })
+  }
+
+  for (const doc of section.rootDocs) copyDoc(doc, sectionOutDir)
+  for (const item of section.items) {
+    const itemOutDir = path.join(sectionOutDir, item.name)
+    files.push({
+      rel: toRel(options.absoluteOutDir, path.join(itemOutDir, 'index.md')),
+      content: generateDocItemIndexPage(section, item, options.outDir),
+    })
+    for (const doc of item.docs) copyDoc(doc, itemOutDir)
+  }
+  return files
+}
+
+/**
  * Reads the openspec directory and renders every output page into memory.
  * All source file access happens here, before any destructive step, so
  * an inconsistent source tree cannot destroy the previous output.
@@ -155,9 +194,12 @@ function renderAllPages(options: ResolvedOptions): OutputFile[] {
     rel: 'changes/index.md',
     content: generateChangesIndexPage(folder, options.outDir),
   })
+  for (const section of [folder.explorations, folder.initiatives, folder.work]) {
+    files.push(...renderDocSection(section, options))
+  }
   files.push({
     rel: 'index.md',
-    content: generateRootIndexPage(options.outDir),
+    content: generateRootIndexPage(folder, options.outDir),
   })
 
   return files

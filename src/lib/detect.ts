@@ -62,6 +62,28 @@ export function looksLikeOpenSpecDir(dir: string): 'strong' | 'weak' | false {
       // ignore unreadable directories
     }
   }
+  // OpenSpec v2 top-level document sections also mark a real source folder
+  for (const section of ['explorations', 'initiatives', 'work']) {
+    const sectionDir = path.join(dir, section)
+    if (!fs.existsSync(sectionDir)) continue
+    try {
+      const hasMarkdown = fs.readdirSync(sectionDir, { withFileTypes: true }).some((e) => {
+        if (e.name.startsWith('.')) return false
+        if (e.isFile()) return e.name.endsWith('.md')
+        if (e.isDirectory()) {
+          try {
+            return fs.readdirSync(path.join(sectionDir, e.name)).some((f) => f.endsWith('.md'))
+          } catch {
+            return false
+          }
+        }
+        return false
+      })
+      if (hasMarkdown) return 'strong'
+    } catch {
+      // ignore unreadable directories
+    }
+  }
   return false
 }
 

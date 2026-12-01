@@ -45,6 +45,33 @@ describe('generateOpenSpecPages', () => {
     expect(content).toContain('# Identity / User Auth')
     const specsIndex = fs.readFileSync(path.join(tmpDir, 'docs', 'specs', 'index.md'), 'utf-8')
     expect(specsIndex).toContain('/docs/specs/identity/user-auth/')
+  it('writes pages for the v2 top-level sections (explorations, initiatives, work)', () => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-test-'))
+    generateOpenSpecPages({ specDir: FIXTURE, outDir: 'docs', srcDir: tmpDir })
+    const expected = [
+      path.join('docs', 'explorations', 'index.md'),
+      path.join('docs', 'explorations', 'auth-ux.md'),
+      path.join('docs', 'initiatives', 'index.md'),
+      path.join('docs', 'initiatives', 'unify-billing', 'index.md'),
+      path.join('docs', 'initiatives', 'unify-billing', 'README.md'),
+      path.join('docs', 'initiatives', 'unify-billing', 'work-items', '01-first-slice', 'plan.md'),
+      path.join('docs', 'work', 'index.md'),
+      path.join('docs', 'work', 'README.md'),
+      path.join('docs', 'work', 'platform-refresh', 'index.md'),
+      path.join('docs', 'work', 'platform-refresh', 'slices', '01-first', 'spec.md'),
+    ]
+    for (const rel of expected) {
+      expect(fs.existsSync(path.join(tmpDir, rel))).toBe(true)
+    }
+    const rootIndex = fs.readFileSync(path.join(tmpDir, 'docs', 'index.md'), 'utf-8')
+    expect(rootIndex).toContain('/docs/explorations/')
+    expect(rootIndex).toContain('/docs/initiatives/')
+    expect(rootIndex).toContain('/docs/work/')
+    const initiativeIndex = fs.readFileSync(
+      path.join(tmpDir, 'docs', 'initiatives', 'unify-billing', 'index.md'),
+      'utf-8',
+    )
+    expect(initiativeIndex).toMatch(/^# Unify Billing/)
   })
 
   it('root index contains openspec.dev link', () => {

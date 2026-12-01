@@ -1,18 +1,29 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { load as yamlLoad } from 'js-yaml'
-import type { CapabilitySpec, Change, ChangeArtifact, OpenSpecFolder } from '../types.js'
+import type {
+  CapabilitySpec,
+  Change,
+  ChangeArtifact,
+  DocSection,
+  DocSectionKey,
+  MarkdownDoc,
+  OpenSpecFolder,
+} from '../types.js'
 
 const ARTIFACT_NAMES: ChangeArtifact[] = ['proposal', 'design', 'tasks']
 
-function readOpenSpecYaml(dir: string): Record<string, unknown> {
-  const yamlPath = path.join(dir, '.openspec.yaml')
-  if (!fs.existsSync(yamlPath)) return {}
+function readYamlFile(filePath: string): Record<string, unknown> {
+  if (!fs.existsSync(filePath)) return {}
   try {
-    return (yamlLoad(fs.readFileSync(yamlPath, 'utf-8')) ?? {}) as Record<string, unknown>
+    return (yamlLoad(fs.readFileSync(filePath, 'utf-8')) ?? {}) as Record<string, unknown>
   } catch {
     return {}
   }
+}
+
+function readOpenSpecYaml(dir: string): Record<string, unknown> {
+  return readYamlFile(path.join(dir, '.openspec.yaml'))
 }
 
 const ACRONYM_DICT: Record<string, string> = {
@@ -135,6 +146,80 @@ const CHANGE_ROOT_MARKERS = ['.openspec.yaml', 'proposal.md', 'design.md', 'task
 
 export function hasChangeRootMarker(changeDir: string): boolean {
   return CHANGE_ROOT_MARKERS.some((marker) => fs.existsSync(path.join(changeDir, marker)))
+
+/**
+ * Lists markdown files under a directory. With `recursive`, subdirectories are
+ * walked (dot-directories are skipped); otherwise only files directly in the
+ * directory are returned. `rel` uses forward slashes on every platform.
+ */
+function listMarkdownFiles(dir: string, recursive: boolean): MarkdownDoc[] {
+  const docs: MarkdownDoc[] = []
+  const walk = (current: string, prefix: string): void => {
+    let entries: fs.Dirent[]
+    try {
+      entries = fs.readdirSync(current, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const entry of entries) {
+      if (entry.name.startsWith('.')) continue
+      if (entry.isDirectory()) {
+        if (recursive) walk(path.join(current, entry.name), `${prefix}${entry.name}/`)
+      } else if (entry.isFile() && entry.name.endsWith('.md')) {
+        docs.push({ rel: `${prefix}${entry.name}`, abs: path.join(current, entry.name) })
+      }
+    }
+  }
+  walk(dir, '')
+  return docs.sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0))
+}
+
+/** Metadata file read for item titles, per section (initiatives use .initiative.yaml). */
+const SECTION_META_FILES: Partial<Record<DocSectionKey, string>> = {
+  initiatives: '.initiative.yaml',
+}
+
+/**
+ * Reads an OpenSpec v2 top-level document section (explorations/, initiatives/,
+ * work/): markdown files directly in the section root become `rootDocs`, each
+ * subdirectory with at least one markdown file becomes an item whose docs are
+ * discovered recursively. Returns an empty section when the directory is missing.
+ */
+function readDocSection(rootDir: string, key: DocSectionKey): DocSection {
+  const section: DocSection = { key, rootDocs: [], items: [] }
+  const sectionDir = path.join(rootDir, key)
+  if (!fs.existsSync(sectionDir)) return section
+  let entries: fs.Dirent[]
+  try {
+    entries = fs.readdirSync(sectionDir, { withFileTypes: true })
+  } catch {
+    return section
+  }
+  const metaFile = SECTION_META_FILES[key]
+  for (const entry of entries) {
+    if (entry.name.startsWith('.')) continue
+    const entryPath = path.join(sectionDir, entry.name)
+    if (entry.isDirectory()) {
+      const docs = listMarkdownFiles(entryPath, true)
+      if (docs.length === 0) continue
+      const meta = metaFile ? readYamlFile(path.join(entryPath, metaFile)) : {}
+      section.items.push({
+        name: entry.name,
+        title: meta.title ? String(meta.title) : undefined,
+        dir: entryPath,
+        docs,
+      })
+    } else if (entry.isFile() && entry.name.endsWith('.md')) {
+      section.rootDocs.push({ rel: entry.name, abs: entryPath })
+    }
+  }
+  section.rootDocs.sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0))
+  section.items.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+  return section
+}
+
+function hasChangeMeta(changeDir: string): boolean {
+  return fs.existsSync(path.join(changeDir, '.openspec.yaml'))
 }
 
 /**
@@ -204,5 +289,10 @@ export function readOpenSpecFolder(dir: string): OpenSpecFolder {
     }
   }
 
-  return { dir: resolved, specs, changes, archivedChanges }
+  // --- OpenSpec v2 top-level document sections ---
+  const explorations = readDocSection(resolved, 'explorations')
+  const initiatives = readDocSection(resolved, 'initiatives')
+  const work = readDocSection(resolved, 'work')
+
+  return { dir: resolved, specs, changes, archivedChanges, explorations, initiatives, work }
 }

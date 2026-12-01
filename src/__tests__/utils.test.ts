@@ -9,6 +9,8 @@ import {
   generateSpecsIndexPage,
   generateChangeIndexPage,
   generateChangesIndexPage,
+  generateDocSectionIndexPage,
+  generateDocItemIndexPage,
   generateOpenSpecSidebar,
   openspecNav,
   rewriteRelativeLinks,
@@ -534,6 +536,76 @@ describe('OpenSpec v2 metadata', () => {
       const sidebar = generateOpenSpecSidebar(dir, { outDir: 'openspec' })
       const labels = sidebar.find((g) => g.text === 'Changes')!.items!.map((i) => i.text)
       expect(labels).toContain('Add magic-link login')
+
+describe('OpenSpec v2 top-level sections', () => {
+  it('reads explorations as root docs', () => {
+    const folder = readOpenSpecFolder(FIXTURE)
+    expect(folder.explorations.key).toBe('explorations')
+    expect(folder.explorations.rootDocs.map((d) => d.rel)).toEqual(['auth-ux.md'])
+    expect(folder.explorations.items).toEqual([])
+  })
+
+  it('reads initiatives with .initiative.yaml title and recursive docs', () => {
+    const folder = readOpenSpecFolder(FIXTURE)
+    const initiative = folder.initiatives.items.find((i) => i.name === 'unify-billing')!
+    expect(initiative.title).toBe('Unify Billing')
+    expect(initiative.docs.map((d) => d.rel)).toEqual([
+      'README.md',
+      'direction.md',
+      'work-items/01-first-slice/plan.md',
+    ])
+  })
+
+  it('reads work root docs and work items recursively', () => {
+    const folder = readOpenSpecFolder(FIXTURE)
+    expect(folder.work.rootDocs.map((d) => d.rel)).toEqual(['README.md'])
+    const item = folder.work.items.find((i) => i.name === 'platform-refresh')!
+    expect(item.title).toBeUndefined()
+    expect(item.docs.map((d) => d.rel)).toEqual(['goal.md', 'slices/01-first/spec.md'])
+  })
+
+  it('generates section index pages linking docs and items', () => {
+    const folder = readOpenSpecFolder(FIXTURE)
+    const explorations = generateDocSectionIndexPage(folder.explorations, 'openspec')
+    expect(explorations).toMatch(/^# Explorations/)
+    expect(explorations).toContain('[Auth UX](/openspec/explorations/auth-ux)')
+    const initiatives = generateDocSectionIndexPage(folder.initiatives, 'openspec')
+    expect(initiatives).toContain('[Unify Billing](/openspec/initiatives/unify-billing/)')
+  })
+
+  it('generates item index pages linking nested docs', () => {
+    const folder = readOpenSpecFolder(FIXTURE)
+    const item = folder.initiatives.items.find((i) => i.name === 'unify-billing')!
+    const page = generateDocItemIndexPage(folder.initiatives, item, 'openspec')
+    expect(page).toMatch(/^# Unify Billing/)
+    expect(page).toContain('/openspec/initiatives/unify-billing/work-items/01-first-slice/plan')
+    expect(page).not.toContain('.md)')
+  })
+
+  it('includes section groups in the sidebar', () => {
+    const sidebar = generateOpenSpecSidebar(FIXTURE, { outDir: 'openspec' })
+    const texts = sidebar.map((g) => g.text)
+    expect(texts).toContain('Explorations')
+    expect(texts).toContain('Initiatives')
+    expect(texts).toContain('Work')
+    const initiatives = sidebar.find((g) => g.text === 'Initiatives')!
+    expect(initiatives.items!.map((i) => i.text)).toContain('Unify Billing')
+    const work = sidebar.find((g) => g.text === 'Work')!
+    const workLinks = work.items!.map((i) => i.link)
+    expect(workLinks).toContain('/openspec/work/README')
+  })
+
+  it('returns empty sections for a classic openspec layout', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-classic-'))
+    try {
+      fs.mkdirSync(path.join(dir, 'specs', 'auth'), { recursive: true })
+      fs.writeFileSync(path.join(dir, 'specs', 'auth', 'spec.md'), '# Auth')
+      const folder = readOpenSpecFolder(dir)
+      expect(folder.explorations.rootDocs).toEqual([])
+      expect(folder.explorations.items).toEqual([])
+      expect(folder.initiatives.items).toEqual([])
+      expect(folder.work.rootDocs).toEqual([])
+      expect(folder.work.items).toEqual([])
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
     }

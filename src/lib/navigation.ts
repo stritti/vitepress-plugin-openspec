@@ -1,9 +1,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import type { Change, NavItem, SidebarItem } from '../types.js'
+import type { Change, DocSection, NavItem, SidebarItem } from '../types.js'
 import { logWarn } from './logger.js'
 import { humanizeLabel, readOpenSpecFolder } from './reader.js'
 import { specTitle } from './markdown.js'
+import { DOC_SECTION_LABELS } from './pages.js'
 
 function resolveExistingSpecDir(specDir: string, context: string): string | undefined {
   const resolved = path.resolve(specDir)
@@ -74,7 +75,37 @@ export function generateOpenSpecSidebar(
     })
   }
 
+  for (const section of [folder.explorations, folder.initiatives, folder.work]) {
+    const group = docSectionGroup(section, outDir)
+    if (group) groups.push(group)
+  }
+
   return groups
+}
+
+/**
+ * Builds the sidebar group for an OpenSpec v2 doc section, or undefined when
+ * the section has no content. Root documents become flat items, subdirectory
+ * items become collapsed groups listing their documents.
+ */
+function docSectionGroup(section: DocSection, outDir: string): SidebarItem | undefined {
+  if (section.rootDocs.length === 0 && section.items.length === 0) return undefined
+  const items: SidebarItem[] = [{ text: 'Overview', link: `/${outDir}/${section.key}/` }]
+  for (const doc of section.rootDocs) {
+    const slug = doc.rel.replace(/\.md$/, '')
+    items.push({ text: humanizeLabel(slug), link: `/${outDir}/${section.key}/${slug}` })
+  }
+  for (const item of section.items) {
+    items.push({
+      text: item.title ?? humanizeLabel(item.name),
+      collapsed: true,
+      items: item.docs.map((doc) => {
+        const slug = doc.rel.replace(/\.md$/, '')
+        return { text: humanizeLabel(slug), link: `/${outDir}/${section.key}/${item.name}/${slug}` }
+      }),
+    })
+  }
+  return { text: DOC_SECTION_LABELS[section.key], collapsed: false, items }
 }
 
 /**

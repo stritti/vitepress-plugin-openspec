@@ -127,6 +127,23 @@ describe('zero-config auto-detection', () => {
     expect(fs.existsSync(path.join(docsDir, 'openspec', 'changes', 'index.md'))).toBe(true)
   })
 
+  it('detects a source that only contains v2 doc sections (explorations)', () => {
+    const docsDir = path.join(tmpDir, 'docs')
+    fs.mkdirSync(path.join(docsDir, '.vitepress'), { recursive: true })
+    fs.mkdirSync(path.join(tmpDir, 'openspec', 'explorations'), { recursive: true })
+    fs.writeFileSync(path.join(tmpDir, 'openspec', 'explorations', 'notes.md'), '# Notes\n')
+    process.chdir(path.join(docsDir, '.vitepress'))
+
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      expect(generateOpenSpecPages()).toBe(true)
+      expect(fs.existsSync(path.join(docsDir, 'openspec', 'explorations', 'index.md'))).toBe(true)
+      expect(fs.existsSync(path.join(docsDir, 'openspec', 'explorations', 'notes.md'))).toBe(true)
+    } finally {
+      logSpy.mockRestore()
+    }
+  })
+
   it('recognizes config.yml as an openspec root marker', () => {
     const docsDir = path.join(tmpDir, 'docs')
     fs.mkdirSync(path.join(docsDir, '.vitepress'), { recursive: true })
