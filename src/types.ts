@@ -71,7 +71,11 @@ export interface OpenSpecPluginOptions {
  * A canonical capability specification from openspec/specs/<name>/spec.md
  */
 export interface CapabilitySpec {
-  /** Folder name (kebab-case capability identifier) */
+  /**
+   * Capability path relative to `openspec/specs/`, forward-slash separated.
+   * Flat layouts yield a single kebab-case segment (`auth-flow`); nested
+   * OpenSpec v2 capability paths yield multiple segments (`identity/user-auth`).
+   */
   name: string
   /** Optional display title from spec.md frontmatter. Overrides humanized name. */
   title?: string

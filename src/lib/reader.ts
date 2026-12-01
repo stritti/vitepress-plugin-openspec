@@ -46,12 +46,46 @@ const ACRONYM_DICT: Record<string, string> = {
 export function humanizeLabel(name: string): string {
   if (!name) return ''
   return name
-    .split('-')
-    .map((word) => {
-      if (/^v\d+$/.test(word)) return word
-      return ACRONYM_DICT[word] ?? (word.charAt(0).toUpperCase() + word.slice(1))
-    })
-    .join(' ')
+    .split('/')
+    .map((segment) =>
+      segment
+        .split('-')
+        .map((word) => {
+          if (/^v\d+$/.test(word)) return word
+          return ACRONYM_DICT[word] ?? (word.charAt(0).toUpperCase() + word.slice(1))
+        })
+        .join(' '),
+    )
+    .join(' / ')
+}
+
+/**
+ * Recursively discovers every `spec.md` under a specs root, so both the flat
+ * `specs/<capability>/spec.md` layout and nested `specs/<area>/<capability>/spec.md`
+ * layouts (OpenSpec v2 capability paths) are found. A `spec.md` directly in the
+ * root is ignored, and dot-directories are skipped. The returned name is the
+ * capability path relative to the specs root, forward-slash separated.
+ */
+export function discoverSpecPaths(specsDir: string): { name: string; specPath: string }[] {
+  const results: { name: string; specPath: string }[] = []
+  const walk = (dir: string, segments: string[]): void => {
+    let entries: fs.Dirent[]
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const entry of entries) {
+      if (entry.name.startsWith('.')) continue
+      if (entry.isDirectory()) {
+        walk(path.join(dir, entry.name), [...segments, entry.name])
+      } else if (entry.name === 'spec.md' && segments.length > 0 && entry.isFile()) {
+        results.push({ name: segments.join('/'), specPath: path.join(dir, entry.name) })
+      }
+    }
+  }
+  walk(specsDir, [])
+  return results.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
 }
 
 function parseFrontmatterTitle(content: string): string | undefined {
@@ -98,13 +132,10 @@ export function readOpenSpecFolder(dir: string): OpenSpecFolder {
   const specs: CapabilitySpec[] = []
   const specsDir = path.join(resolved, 'specs')
   if (fs.existsSync(specsDir)) {
-    for (const entry of fs.readdirSync(specsDir, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue
-      const specPath = path.join(specsDir, entry.name, 'spec.md')
-      if (!fs.existsSync(specPath)) continue
+    for (const { name, specPath } of discoverSpecPaths(specsDir)) {
       const content = fs.readFileSync(specPath, 'utf-8')
       specs.push({
-        name: entry.name,
+        name,
         title: parseFrontmatterTitle(content),
         specPath,
         content,

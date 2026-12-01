@@ -21,7 +21,7 @@ const FIXTURE = path.join(__dirname, 'fixture/openspec')
 describe('readOpenSpecFolder', () => {
   it('reads specs from openspec/specs/', () => {
     const folder = readOpenSpecFolder(FIXTURE)
-    expect(folder.specs).toHaveLength(3)
+    expect(folder.specs).toHaveLength(4)
     const names = folder.specs.map((s) => s.name)
     expect(names).toContain('auth-flow')
     expect(names).toContain('data-export')
@@ -74,6 +74,29 @@ describe('readOpenSpecFolder', () => {
 
   it('throws for non-existent directory', () => {
     expect(() => readOpenSpecFolder('/non/existent')).toThrow('vitepress-plugin-openspec')
+  })
+
+  it('discovers nested capability paths recursively', () => {
+    const folder = readOpenSpecFolder(FIXTURE)
+    const nested = folder.specs.find((s) => s.name === 'identity/user-auth')!
+    expect(nested).toBeDefined()
+    expect(nested.specPath).toBe(path.join(FIXTURE, 'specs', 'identity', 'user-auth', 'spec.md'))
+    expect(nested.content).toContain('single sign-on')
+  })
+
+  it('ignores spec.md directly in the specs root and dot-directories', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-nested-'))
+    try {
+      fs.mkdirSync(path.join(dir, 'specs', 'flat-cap'), { recursive: true })
+      fs.writeFileSync(path.join(dir, 'specs', 'flat-cap', 'spec.md'), '# Flat')
+      fs.writeFileSync(path.join(dir, 'specs', 'spec.md'), '# Root spec, ignored')
+      fs.mkdirSync(path.join(dir, 'specs', '.hidden', 'cap'), { recursive: true })
+      fs.writeFileSync(path.join(dir, 'specs', '.hidden', 'cap', 'spec.md'), '# Hidden')
+      const folder = readOpenSpecFolder(dir)
+      expect(folder.specs.map((s) => s.name)).toEqual(['flat-cap'])
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
 
@@ -223,6 +246,12 @@ describe('generateSpecsIndexPage', () => {
     expect(page).toContain('/openspec/specs/data-export/')
   })
 
+  it('links nested capability paths with forward slashes', () => {
+    const folder = readOpenSpecFolder(FIXTURE)
+    const page = generateSpecsIndexPage(folder.specs, 'openspec')
+    expect(page).toContain('/openspec/specs/identity/user-auth/')
+  })
+
   it('shows placeholder for empty specs', () => {
     const page = generateSpecsIndexPage([], 'openspec')
     expect(page).toContain('No specifications defined yet')
@@ -305,6 +334,15 @@ describe('generateOpenSpecSidebar', () => {
     expect(links).toContain('/openspec/specs/auth-flow/')
   })
 
+  it('Specifications group contains nested capability paths', () => {
+    const sidebar = generateOpenSpecSidebar(FIXTURE, { outDir: 'openspec' })
+    const specs = sidebar.find((g) => g.text === 'Specifications')!
+    const links = specs.items!.map((i) => i.link)
+    const labels = specs.items!.map((i) => i.text)
+    expect(links).toContain('/openspec/specs/identity/user-auth/')
+    expect(labels).toContain('Identity / User Auth')
+  })
+
   it('warns and returns empty array for non-existent directory', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
@@ -343,6 +381,12 @@ describe('humanizeLabel (via page generators)', () => {
     const labels = specsGroup.items!.map((i) => i.text)
     expect(labels).toContain('Auth Flow')
     expect(labels).toContain('Data Export')
+  })
+
+  it('humanizes each segment of a nested capability path', () => {
+    const folder = readOpenSpecFolder(FIXTURE)
+    const spec = folder.specs.find((s) => s.name === 'identity/user-auth')!
+    expect(generateSpecPage(spec)).toContain('# Identity / User Auth')
   })
 
   it('uses humanized labels as sidebar text for changes', () => {
