@@ -142,6 +142,26 @@ describe('zero-config auto-detection', () => {
     }
   })
 
+  it('detects a source whose only change has no .openspec.yaml (artifact marker)', () => {
+    const docsDir = path.join(tmpDir, 'docs')
+    fs.mkdirSync(path.join(docsDir, '.vitepress'), { recursive: true })
+    const changeDir = path.join(tmpDir, 'openspec', 'changes', 'manual-setup')
+    fs.mkdirSync(changeDir, { recursive: true })
+    fs.writeFileSync(path.join(changeDir, 'proposal.md'), '# Manual\n')
+    process.chdir(path.join(docsDir, '.vitepress'))
+
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      expect(generateOpenSpecPages()).toBe(true)
+      expect(
+        fs.existsSync(path.join(docsDir, 'openspec', 'changes', 'manual-setup', 'index.md')),
+      ).toBe(true)
+      expect(fs.existsSync(path.join(docsDir, 'openspec', 'changes', 'manual-setup', 'proposal.md'))).toBe(true)
+    } finally {
+      logSpy.mockRestore()
+    }
+  })
+
   it('writes the generated marker so interrupted runs are recognizable as output', () => {
     const docsDir = path.join(tmpDir, 'docs')
     fs.mkdirSync(path.join(docsDir, '.vitepress'), { recursive: true })

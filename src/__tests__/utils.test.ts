@@ -35,11 +35,23 @@ describe('readOpenSpecFolder', () => {
 
   it('reads active changes from openspec/changes/', () => {
     const folder = readOpenSpecFolder(FIXTURE)
-    expect(folder.changes).toHaveLength(3)
+    expect(folder.changes).toHaveLength(4)
     const names = folder.changes.map((c) => c.name)
     expect(names).toContain('add-login')
     expect(names).toContain('fix-bug')
     expect(names).toContain('oauth2-flow')
+  })
+
+  it('recognizes hand-created changes without .openspec.yaml', () => {
+    const folder = readOpenSpecFolder(FIXTURE)
+    const manual = folder.changes.find((c) => c.name === 'manual-setup')!
+    expect(manual).toBeDefined()
+    expect(manual.artifacts).toEqual(['proposal'])
+    expect(manual.createdDate).toBeUndefined()
+    expect(manual.title).toBeUndefined()
+    const page = generateChangeIndexPage(manual, 'openspec')
+    expect(page).toMatch(/^# Manual Setup/)
+    expect(page).toContain('/openspec/changes/manual-setup/proposal')
   })
 
   it('reads change artifacts correctly', () => {
@@ -420,6 +432,7 @@ describe('humanizeLabel (via page generators)', () => {
     const labels = changesGroup.items!.map((i) => i.text)
     expect(labels).toContain('Add Login')
     expect(labels).toContain('Fix Bug')
+    expect(labels).toContain('Manual Setup')
   })
 
   it('applies acronym dictionary: rest-api → REST API', () => {
