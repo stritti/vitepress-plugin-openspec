@@ -125,8 +125,16 @@ function readArtifacts(dir: string): ChangeArtifact[] {
   return ARTIFACT_NAMES.filter((name) => fs.existsSync(path.join(dir, `${name}.md`)))
 }
 
-function hasChangeMeta(changeDir: string): boolean {
-  return fs.existsSync(path.join(changeDir, '.openspec.yaml'))
+/**
+ * Markers that identify a directory directly under `changes/` as a change.
+ * Mirrors OpenSpec's own change-root markers: `.openspec.yaml` is written by
+ * `openspec new change`, and hand-created changes are recognized by their
+ * artifact files (a missing `.openspec.yaml` is valid in OpenSpec v2).
+ */
+const CHANGE_ROOT_MARKERS = ['.openspec.yaml', 'proposal.md', 'design.md', 'tasks.md']
+
+export function hasChangeRootMarker(changeDir: string): boolean {
+  return CHANGE_ROOT_MARKERS.some((marker) => fs.existsSync(path.join(changeDir, marker)))
 }
 
 /**
@@ -163,7 +171,7 @@ export function readOpenSpecFolder(dir: string): OpenSpecFolder {
     for (const entry of fs.readdirSync(changesDir, { withFileTypes: true })) {
       if (!entry.isDirectory() || entry.name === 'archive') continue
       const changeDir = path.join(changesDir, entry.name)
-      if (!hasChangeMeta(changeDir)) continue
+      if (!hasChangeRootMarker(changeDir)) continue
       const meta = readOpenSpecYaml(changeDir)
       changes.push({
         name: entry.name,

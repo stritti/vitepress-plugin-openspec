@@ -91,15 +91,19 @@ describe('overlapping specDir/outDir (review: source files must survive)', () =>
       // Original change artifact survives even after the change is removed
       const proposal = path.join(specDir, 'changes', 'add-login', 'proposal.md')
       expect(fs.existsSync(proposal)).toBe(true)
-      fs.rmSync(path.join(specDir, 'changes', 'add-login', '.openspec.yaml'))
+      // Remove every change-root marker so the change is no longer recognized
+      // (a missing .openspec.yaml alone is valid in OpenSpec v2)
+      for (const marker of ['.openspec.yaml', 'proposal.md', 'tasks.md']) {
+        fs.rmSync(path.join(specDir, 'changes', 'add-login', marker))
+      }
       const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
       try {
         generateOpenSpecPages({ specDir, outDir: 'openspec', srcDir: dir })
       } finally {
         warnSpy.mockRestore()
       }
-      // Source artifact survives stale cleanup
-      expect(fs.existsSync(proposal)).toBe(true)
+      // Another change's source artifact survives stale cleanup
+      expect(fs.existsSync(path.join(specDir, 'changes', 'fix-bug', 'design.md'))).toBe(true)
       // Its generated index page was cleaned up as stale
       expect(fs.existsSync(path.join(specDir, 'changes', 'add-login', 'index.md'))).toBe(false)
     } finally {
