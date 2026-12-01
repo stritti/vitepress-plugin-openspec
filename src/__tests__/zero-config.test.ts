@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { generateOpenSpecPages, withOpenSpec } from '../plugin.js'
+import { findOpenSpecDir, looksLikeOpenSpecDir } from '../lib/detect.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const FIXTURE = path.join(__dirname, 'fixture/openspec')
@@ -348,6 +349,49 @@ describe('withOpenSpec zero-config edge cases', () => {
     } finally {
       errorSpy.mockRestore()
     }
+  })
+})
+
+describe('generated-output vs source detection', () => {
+  let tmpDir: string
+
+  beforeEach(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-detect-'))
+  })
+
+  afterEach(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+  })
+
+  it('treats marker-less output with a manifest as generated, not as a source', () => {
+    const out = path.join(tmpDir, 'docs', 'openspec')
+    fs.mkdirSync(path.join(out, 'changes', 'add-login'), { recursive: true })
+    fs.writeFileSync(path.join(out, 'changes', 'add-login', 'proposal.md'), '# Proposal')
+    // interrupted run lost the .gitignore marker but left the manifest
+    fs.writeFileSync(path.join(out, '.openspec-manifest.json'), '["changes/add-login/index.md"]')
+    expect(looksLikeOpenSpecDir(out)).toBe(false)
+  })
+
+  it('still treats artifact-only change dirs as a strong source without a manifest', () => {
+    const src = path.join(tmpDir, 'openspec')
+    fs.mkdirSync(path.join(src, 'changes', 'manual-setup'), { recursive: true })
+    fs.writeFileSync(path.join(src, 'changes', 'manual-setup', 'proposal.md'), '# Manual')
+    expect(looksLikeOpenSpecDir(src)).toBe('strong')
+  })
+
+  it('findOpenSpecDir skips marker-less generated output and finds the real ancestor source', () => {
+    const docsDir = path.join(tmpDir, 'docs')
+    fs.mkdirSync(path.join(docsDir, '.vitepress'), { recursive: true })
+    // generated output inside docs/ (artifact copies, manifest, no .gitignore marker)
+    const out = path.join(docsDir, 'openspec')
+    fs.mkdirSync(path.join(out, 'changes', 'add-login'), { recursive: true })
+    fs.writeFileSync(path.join(out, 'changes', 'add-login', 'proposal.md'), '# Proposal')
+    fs.writeFileSync(path.join(out, '.openspec-manifest.json'), '[]')
+    // real source at the project root
+    const src = path.join(tmpDir, 'openspec')
+    fs.mkdirSync(path.join(src, 'specs', 'auth-flow'), { recursive: true })
+    fs.writeFileSync(path.join(src, 'specs', 'auth-flow', 'spec.md'), '# Auth')
+    expect(findOpenSpecDir(path.join(docsDir, '.vitepress'), out)).toBe(src)
   })
 })
 
