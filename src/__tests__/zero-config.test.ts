@@ -144,6 +144,13 @@ describe('zero-config auto-detection', () => {
     }
   })
 
+  it('detects a source whose v2 sections contain only nested documents', () => {
+    const src = path.join(tmpDir, 'openspec')
+    fs.mkdirSync(path.join(src, 'work', 'demo', 'slices', '01-first'), { recursive: true })
+    fs.writeFileSync(path.join(src, 'work', 'demo', 'slices', '01-first', 'spec.md'), '# Spec\n')
+    expect(looksLikeOpenSpecDir(src)).toBe('strong')
+  })
+
   it('recognizes config.yml as an openspec root marker', () => {
     const docsDir = path.join(tmpDir, 'docs')
     fs.mkdirSync(path.join(docsDir, '.vitepress'), { recursive: true })

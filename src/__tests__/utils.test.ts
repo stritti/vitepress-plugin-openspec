@@ -536,6 +536,47 @@ describe('OpenSpec v2 metadata', () => {
       const sidebar = generateOpenSpecSidebar(dir, { outDir: 'openspec' })
       const labels = sidebar.find((g) => g.text === 'Changes')!.items!.map((i) => i.text)
       expect(labels).toContain('Add magic-link login')
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('prefers the legacy title key over goal', () => {
+    const dir = makeTempOpenspec('schema: spec-driven\ncreated: 2026-03-01\ntitle: Legacy Title\ngoal: The goal\n')
+    try {
+      const folder = readOpenSpecFolder(dir)
+      expect(folder.changes[0].title).toBe('Legacy Title')
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('uses goal as title for archived changes as well', () => {
+    const dir = makeTempOpenspec(
+      'schema: spec-driven\ncreated: 2026-02-01\ngoal: Archived goal\n',
+      path.join('changes', 'archive', '2026-03-10-old-change'),
+    )
+    try {
+      const folder = readOpenSpecFolder(dir)
+      expect(folder.archivedChanges[0].title).toBe('Archived goal')
+      expect(folder.archivedChanges[0].archivedDate).toBe('2026-03-10')
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('strips ## RENAMED Requirements delta markers from spec pages', () => {
+    const spec: CapabilitySpec = {
+      name: 'renamed-cap',
+      specPath: '',
+      content:
+        '## RENAMED Requirements\n- FROM: `### Requirement: Old Name`\n- TO: `### Requirement: New Name`\n\n### Requirement: New Name\nText.\n',
+    }
+    const page = generateSpecPage(spec)
+    expect(page).not.toContain('## RENAMED Requirements')
+    expect(page).toContain('### Requirement: New Name')
+  })
+})
 
 describe('OpenSpec v2 top-level sections', () => {
   it('reads explorations as root docs', () => {
@@ -609,42 +650,6 @@ describe('OpenSpec v2 top-level sections', () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
     }
-  })
-
-  it('prefers the legacy title key over goal', () => {
-    const dir = makeTempOpenspec('schema: spec-driven\ncreated: 2026-03-01\ntitle: Legacy Title\ngoal: The goal\n')
-    try {
-      const folder = readOpenSpecFolder(dir)
-      expect(folder.changes[0].title).toBe('Legacy Title')
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true })
-    }
-  })
-
-  it('uses goal as title for archived changes as well', () => {
-    const dir = makeTempOpenspec(
-      'schema: spec-driven\ncreated: 2026-02-01\ngoal: Archived goal\n',
-      path.join('changes', 'archive', '2026-03-10-old-change'),
-    )
-    try {
-      const folder = readOpenSpecFolder(dir)
-      expect(folder.archivedChanges[0].title).toBe('Archived goal')
-      expect(folder.archivedChanges[0].archivedDate).toBe('2026-03-10')
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true })
-    }
-  })
-
-  it('strips ## RENAMED Requirements delta markers from spec pages', () => {
-    const spec: CapabilitySpec = {
-      name: 'renamed-cap',
-      specPath: '',
-      content:
-        '## RENAMED Requirements\n- FROM: `### Requirement: Old Name`\n- TO: `### Requirement: New Name`\n\n### Requirement: New Name\nText.\n',
-    }
-    const page = generateSpecPage(spec)
-    expect(page).not.toContain('## RENAMED Requirements')
-    expect(page).toContain('### Requirement: New Name')
   })
 })
 

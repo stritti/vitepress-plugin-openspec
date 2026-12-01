@@ -134,15 +134,32 @@ function renderChangePages(
  * page plus copies of its documents. Like change artifacts, a document is
  * never copied onto itself when specDir and outDir overlap.
  */
-function renderDocSection(section: DocSection, options: ResolvedOptions): OutputFile[] {
+function renderDocSection(
+  section: DocSection,
+  options: ResolvedOptions,
+  previousGenerated: Set<string>,
+): OutputFile[] {
   const files: OutputFile[] = []
   if (section.rootDocs.length === 0 && section.items.length === 0) return files
   const sectionOutDir = path.join(options.absoluteOutDir, section.key)
 
-  files.push({
-    rel: toRel(options.absoluteOutDir, path.join(sectionOutDir, 'index.md')),
-    content: generateDocSectionIndexPage(section, options.outDir),
-  })
+  // In overlapping layouts (specDir == outDir) an authored index.md inside the
+  // source tree must not be overwritten by a generated index; only paths the
+  // previous run recorded as generated may be replaced.
+  const skipAuthoredIndex = (destFile: string): boolean => {
+    if (previousGenerated.has(path.resolve(destFile))) return false
+    const rel = path.relative(options.specDir, destFile)
+    if (rel.startsWith('..') || path.isAbsolute(rel)) return false
+    return fs.existsSync(destFile)
+  }
+
+  const sectionIndex = path.join(sectionOutDir, 'index.md')
+  if (!skipAuthoredIndex(sectionIndex)) {
+    files.push({
+      rel: toRel(options.absoluteOutDir, sectionIndex),
+      content: generateDocSectionIndexPage(section, options.outDir),
+    })
+  }
 
   const copyDoc = (doc: MarkdownDoc, destDir: string): void => {
     const destFile = path.join(destDir, doc.rel)
@@ -156,10 +173,13 @@ function renderDocSection(section: DocSection, options: ResolvedOptions): Output
   for (const doc of section.rootDocs) copyDoc(doc, sectionOutDir)
   for (const item of section.items) {
     const itemOutDir = path.join(sectionOutDir, item.name)
-    files.push({
-      rel: toRel(options.absoluteOutDir, path.join(itemOutDir, 'index.md')),
-      content: generateDocItemIndexPage(section, item, options.outDir),
-    })
+    const itemIndex = path.join(itemOutDir, 'index.md')
+    if (!skipAuthoredIndex(itemIndex)) {
+      files.push({
+        rel: toRel(options.absoluteOutDir, itemIndex),
+        content: generateDocItemIndexPage(section, item, options.outDir),
+      })
+    }
     for (const doc of item.docs) copyDoc(doc, itemOutDir)
   }
   return files
@@ -172,6 +192,9 @@ function renderDocSection(section: DocSection, options: ResolvedOptions): Output
  */
 function renderAllPages(options: ResolvedOptions): OutputFile[] {
   const folder = readOpenSpecFolder(options.specDir)
+  const previousGenerated = new Set(
+    readManifest(options.absoluteOutDir).map((entry) => path.resolve(options.absoluteOutDir, entry)),
+  )
   const files: OutputFile[] = []
 
   for (const spec of folder.specs) {
@@ -195,7 +218,7 @@ function renderAllPages(options: ResolvedOptions): OutputFile[] {
     content: generateChangesIndexPage(folder, options.outDir),
   })
   for (const section of [folder.explorations, folder.initiatives, folder.work]) {
-    files.push(...renderDocSection(section, options))
+    files.push(...renderDocSection(section, options, previousGenerated))
   }
   files.push({
     rel: 'index.md',

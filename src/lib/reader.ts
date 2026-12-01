@@ -137,6 +137,7 @@ function readArtifacts(dir: string): ChangeArtifact[] {
 }
 
 /**
+<<<<<<< HEAD
  * Markers that identify a directory directly under `changes/` as a change.
  * Mirrors OpenSpec's own change-root markers: `.openspec.yaml` is written by
  * `openspec new change`, and hand-created changes are recognized by their
@@ -146,13 +147,34 @@ const CHANGE_ROOT_MARKERS = ['.openspec.yaml', 'proposal.md', 'design.md', 'task
 
 export function hasChangeRootMarker(changeDir: string): boolean {
   return CHANGE_ROOT_MARKERS.some((marker) => fs.existsSync(path.join(changeDir, marker)))
+=======
+ * Absolute paths recorded in the generation manifest at the openspec root.
+ * When specDir and outDir coincide, previously generated pages (section and
+ * item index.md files) live inside the source tree and must not be
+ * rediscovered as authored documents.
+ */
+function readGeneratedDestinations(rootDir: string): Set<string> {
+  const manifestPath = path.join(rootDir, '.openspec-manifest.json')
+  if (!fs.existsSync(manifestPath)) return new Set()
+  try {
+    const parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf-8')) as unknown
+    if (!Array.isArray(parsed)) return new Set()
+    return new Set(
+      parsed.filter((f): f is string => typeof f === 'string').map((f) => path.resolve(rootDir, f)),
+    )
+  } catch {
+    return new Set()
+  }
+}
+>>>>>>> 85e0465 (fix: address review on v2 doc sections (index collision, generated docs, recursive detect))
 
 /**
  * Lists markdown files under a directory. With `recursive`, subdirectories are
  * walked (dot-directories are skipped); otherwise only files directly in the
  * directory are returned. `rel` uses forward slashes on every platform.
+ * Paths in `exclude` (previously generated output) are skipped.
  */
-function listMarkdownFiles(dir: string, recursive: boolean): MarkdownDoc[] {
+function listMarkdownFiles(dir: string, recursive: boolean, exclude: Set<string>): MarkdownDoc[] {
   const docs: MarkdownDoc[] = []
   const walk = (current: string, prefix: string): void => {
     let entries: fs.Dirent[]
@@ -166,7 +188,9 @@ function listMarkdownFiles(dir: string, recursive: boolean): MarkdownDoc[] {
       if (entry.isDirectory()) {
         if (recursive) walk(path.join(current, entry.name), `${prefix}${entry.name}/`)
       } else if (entry.isFile() && entry.name.endsWith('.md')) {
-        docs.push({ rel: `${prefix}${entry.name}`, abs: path.join(current, entry.name) })
+        const abs = path.join(current, entry.name)
+        if (exclude.has(path.resolve(abs))) continue
+        docs.push({ rel: `${prefix}${entry.name}`, abs })
       }
     }
   }
@@ -185,7 +209,7 @@ const SECTION_META_FILES: Partial<Record<DocSectionKey, string>> = {
  * subdirectory with at least one markdown file becomes an item whose docs are
  * discovered recursively. Returns an empty section when the directory is missing.
  */
-function readDocSection(rootDir: string, key: DocSectionKey): DocSection {
+function readDocSection(rootDir: string, key: DocSectionKey, exclude: Set<string>): DocSection {
   const section: DocSection = { key, rootDocs: [], items: [] }
   const sectionDir = path.join(rootDir, key)
   if (!fs.existsSync(sectionDir)) return section
@@ -200,7 +224,7 @@ function readDocSection(rootDir: string, key: DocSectionKey): DocSection {
     if (entry.name.startsWith('.')) continue
     const entryPath = path.join(sectionDir, entry.name)
     if (entry.isDirectory()) {
-      const docs = listMarkdownFiles(entryPath, true)
+      const docs = listMarkdownFiles(entryPath, true, exclude)
       if (docs.length === 0) continue
       const meta = metaFile ? readYamlFile(path.join(entryPath, metaFile)) : {}
       section.items.push({
@@ -210,6 +234,7 @@ function readDocSection(rootDir: string, key: DocSectionKey): DocSection {
         docs,
       })
     } else if (entry.isFile() && entry.name.endsWith('.md')) {
+      if (exclude.has(path.resolve(entryPath))) continue
       section.rootDocs.push({ rel: entry.name, abs: entryPath })
     }
   }
@@ -290,9 +315,10 @@ export function readOpenSpecFolder(dir: string): OpenSpecFolder {
   }
 
   // --- OpenSpec v2 top-level document sections ---
-  const explorations = readDocSection(resolved, 'explorations')
-  const initiatives = readDocSection(resolved, 'initiatives')
-  const work = readDocSection(resolved, 'work')
+  const generated = readGeneratedDestinations(resolved)
+  const explorations = readDocSection(resolved, 'explorations', generated)
+  const initiatives = readDocSection(resolved, 'initiatives', generated)
+  const work = readDocSection(resolved, 'work', generated)
 
   return { dir: resolved, specs, changes, archivedChanges, explorations, initiatives, work }
 }
