@@ -45,6 +45,8 @@ describe('generateOpenSpecPages', () => {
     expect(content).toContain('# Identity / User Auth')
     const specsIndex = fs.readFileSync(path.join(tmpDir, 'docs', 'specs', 'index.md'), 'utf-8')
     expect(specsIndex).toContain('/docs/specs/identity/user-auth/')
+  })
+
   it('writes pages for the v2 top-level sections (explorations, initiatives, work)', () => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-test-'))
     generateOpenSpecPages({ specDir: FIXTURE, outDir: 'docs', srcDir: tmpDir })
