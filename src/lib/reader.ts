@@ -72,15 +72,28 @@ export function discoverSpecPaths(specsDir: string): { name: string; specPath: s
     let entries: fs.Dirent[]
     try {
       entries = fs.readdirSync(dir, { withFileTypes: true })
-    } catch {
-      return
+    } catch (err) {
+      // A directory that vanished mid-walk is fine; any other read failure
+      // (EACCES, EIO, ENOTDIR, ...) must propagate so generation aborts and
+      // preserves the previous output instead of rendering an empty spec set.
+      if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return
+      throw err
     }
     for (const entry of entries) {
       if (entry.name.startsWith('.')) continue
       if (entry.isDirectory()) {
         walk(path.join(dir, entry.name), [...segments, entry.name])
-      } else if (entry.name === 'spec.md' && segments.length > 0 && entry.isFile()) {
-        results.push({ name: segments.join('/'), specPath: path.join(dir, entry.name) })
+      } else if (entry.name === 'spec.md' && segments.length > 0) {
+        const specPath = path.join(dir, entry.name)
+        // statSync follows symlinks: a symlinked spec.md is real content
+        // (Dirent.isFile() alone would drop it). Dangling links are skipped.
+        try {
+          if (fs.statSync(specPath).isFile()) {
+            results.push({ name: segments.join('/'), specPath })
+          }
+        } catch {
+          // dangling symlink: not content
+        }
       }
     }
   }

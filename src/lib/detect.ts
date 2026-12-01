@@ -39,7 +39,13 @@ export function looksLikeOpenSpecDir(dir: string): 'strong' | 'weak' | false {
     }
   }
   const specsDir = path.join(dir, 'specs')
-  if (fs.existsSync(specsDir) && discoverSpecPaths(specsDir).length > 0) return 'strong'
+  if (fs.existsSync(specsDir)) {
+    try {
+      if (discoverSpecPaths(specsDir).length > 0) return 'strong'
+    } catch {
+      // best-effort detection: an unreadable specs root is not evidence either way
+    }
+  }
   const archiveDir = path.join(changesDir, 'archive')
   if (fs.existsSync(archiveDir)) {
     try {

@@ -98,6 +98,31 @@ describe('readOpenSpecFolder', () => {
       fs.rmSync(dir, { recursive: true, force: true })
     }
   })
+
+  it('follows symlinked spec.md files', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-symlink-'))
+    try {
+      fs.mkdirSync(path.join(dir, 'specs', 'real'), { recursive: true })
+      fs.writeFileSync(path.join(dir, 'specs', 'real', 'spec.md'), '# Real')
+      fs.mkdirSync(path.join(dir, 'specs', 'linked'))
+      fs.symlinkSync(path.join('..', 'real', 'spec.md'), path.join(dir, 'specs', 'linked', 'spec.md'))
+      const folder = readOpenSpecFolder(dir)
+      expect(folder.specs.map((s) => s.name)).toEqual(['linked', 'real'])
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('propagates spec discovery read errors instead of silently returning no specs', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-err-'))
+    try {
+      // "specs" as a regular file makes readdirSync fail with ENOTDIR
+      fs.writeFileSync(path.join(dir, 'specs'), 'not a directory')
+      expect(() => readOpenSpecFolder(dir)).toThrow()
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
 })
 
 describe('generateSpecPage', () => {
