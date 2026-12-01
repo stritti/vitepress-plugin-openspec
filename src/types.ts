@@ -92,7 +92,10 @@ export type ChangeArtifact = 'proposal' | 'design' | 'tasks'
 export interface Change {
   /** Change directory name (e.g. "my-feature" or for archived: "my-feature" extracted from "2026-03-10-my-feature") */
   name: string
-  /** Optional display title from .openspec.yaml. Overrides humanized name. */
+  /**
+   * Optional display title from `.openspec.yaml`: the legacy `title` key,
+   * falling back to OpenSpec v2's `goal` key. Overrides humanized name.
+   */
   title?: string
   /** Absolute path to the change directory */
   dir: string

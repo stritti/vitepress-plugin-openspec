@@ -65,6 +65,15 @@ function formatDate(val: unknown): string | undefined {
   return String(val)
 }
 
+/**
+ * Display title for a change from its `.openspec.yaml`: the legacy `title`
+ * key wins, otherwise OpenSpec v2's `goal` key is used.
+ */
+function changeTitle(meta: Record<string, unknown>): string | undefined {
+  const val = meta.title ?? meta.goal
+  return val ? String(val) : undefined
+}
+
 function readArtifacts(dir: string): ChangeArtifact[] {
   return ARTIFACT_NAMES.filter((name) => fs.existsSync(path.join(dir, `${name}.md`)))
 }
@@ -114,7 +123,7 @@ export function readOpenSpecFolder(dir: string): OpenSpecFolder {
       const meta = readOpenSpecYaml(changeDir)
       changes.push({
         name: entry.name,
-        title: meta.title ? String(meta.title) : undefined,
+        title: changeTitle(meta),
         dir: changeDir,
         artifacts: readArtifacts(changeDir),
         createdDate: formatDate(meta.created),
@@ -133,7 +142,7 @@ export function readOpenSpecFolder(dir: string): OpenSpecFolder {
       const match = entry.name.match(/^(\d{4}-\d{2}-\d{2})-(.+)$/)
       archivedChanges.push({
         name: match?.[2] ?? entry.name,
-        title: meta.title ? String(meta.title) : undefined,
+        title: changeTitle(meta),
         dir: changeDir,
         artifacts: readArtifacts(changeDir),
         createdDate: formatDate(meta.created),

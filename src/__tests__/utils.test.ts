@@ -1,4 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
+import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
@@ -426,6 +428,69 @@ describe('title override', () => {
     const folder = readOpenSpecFolder(FIXTURE)
     const change = folder.changes.find((c) => c.name === 'add-login')!
     expect(change.title).toBeUndefined()
+  })
+})
+
+describe('OpenSpec v2 metadata', () => {
+  function makeTempOpenspec(metaYaml: string, changePath = path.join('changes', 'goal-change')): string {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-v2meta-'))
+    const changeDir = path.join(dir, changePath)
+    fs.mkdirSync(changeDir, { recursive: true })
+    if (metaYaml) fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), metaYaml)
+    fs.writeFileSync(path.join(changeDir, 'proposal.md'), '# Proposal\n')
+    return dir
+  }
+
+  it('falls back to goal when .openspec.yaml has no title', () => {
+    const dir = makeTempOpenspec('schema: spec-driven\ncreated: 2026-03-01\ngoal: Add magic-link login\n')
+    try {
+      const folder = readOpenSpecFolder(dir)
+      const change = folder.changes.find((c) => c.name === 'goal-change')!
+      expect(change.title).toBe('Add magic-link login')
+      expect(change.createdDate).toBe('2026-03-01')
+      expect(generateChangeIndexPage(change, 'openspec')).toMatch(/^# Add magic-link login/)
+      const sidebar = generateOpenSpecSidebar(dir, { outDir: 'openspec' })
+      const labels = sidebar.find((g) => g.text === 'Changes')!.items!.map((i) => i.text)
+      expect(labels).toContain('Add magic-link login')
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('prefers the legacy title key over goal', () => {
+    const dir = makeTempOpenspec('schema: spec-driven\ncreated: 2026-03-01\ntitle: Legacy Title\ngoal: The goal\n')
+    try {
+      const folder = readOpenSpecFolder(dir)
+      expect(folder.changes[0].title).toBe('Legacy Title')
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('uses goal as title for archived changes as well', () => {
+    const dir = makeTempOpenspec(
+      'schema: spec-driven\ncreated: 2026-02-01\ngoal: Archived goal\n',
+      path.join('changes', 'archive', '2026-03-10-old-change'),
+    )
+    try {
+      const folder = readOpenSpecFolder(dir)
+      expect(folder.archivedChanges[0].title).toBe('Archived goal')
+      expect(folder.archivedChanges[0].archivedDate).toBe('2026-03-10')
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('strips ## RENAMED Requirements delta markers from spec pages', () => {
+    const spec: CapabilitySpec = {
+      name: 'renamed-cap',
+      specPath: '',
+      content:
+        '## RENAMED Requirements\n- FROM: `### Requirement: Old Name`\n- TO: `### Requirement: New Name`\n\n### Requirement: New Name\nText.\n',
+    }
+    const page = generateSpecPage(spec)
+    expect(page).not.toContain('## RENAMED Requirements')
+    expect(page).toContain('### Requirement: New Name')
   })
 })
 

@@ -56,6 +56,7 @@ That's it! Run `vitepress dev` and your OpenSpec docs appear at `/openspec/`.
 - **Live reload** – Pages update automatically during `vitepress dev` when you edit OpenSpec files
 - **Sidebar & nav** – Automatic integration into VitePress theme with configurable labels
 - **Index pages** – Generated overviews for specs, changes, and archive with proper hierarchy
+- **OpenSpec v2 metadata** – Change titles fall back to `goal` in `.openspec.yaml`; `## RENAMED Requirements` delta markers are stripped
 - **Smart defaults** – Works with standard project layouts out of the box
 
 ---

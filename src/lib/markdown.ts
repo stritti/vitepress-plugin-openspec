@@ -19,7 +19,7 @@ export function extractSpecDescription(content: string): string | undefined {
 export function stripDeltaMarkers(content: string): string {
   const stripped = content
     .split('\n')
-    .filter((line) => !/^## (ADDED|MODIFIED|REMOVED) Requirements\s*$/.test(line))
+    .filter((line) => !/^## (ADDED|MODIFIED|REMOVED|RENAMED) Requirements\s*$/.test(line))
     .join('\n')
   return stripped.replace(/\n{3,}/g, '\n\n')
 }
