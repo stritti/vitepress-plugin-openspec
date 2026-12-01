@@ -137,7 +137,6 @@ function readArtifacts(dir: string): ChangeArtifact[] {
 }
 
 /**
-<<<<<<< HEAD
  * Markers that identify a directory directly under `changes/` as a change.
  * Mirrors OpenSpec's own change-root markers: `.openspec.yaml` is written by
  * `openspec new change`, and hand-created changes are recognized by their
@@ -147,7 +146,9 @@ const CHANGE_ROOT_MARKERS = ['.openspec.yaml', 'proposal.md', 'design.md', 'task
 
 export function hasChangeRootMarker(changeDir: string): boolean {
   return CHANGE_ROOT_MARKERS.some((marker) => fs.existsSync(path.join(changeDir, marker)))
-=======
+}
+
+/**
  * Absolute paths recorded in the generation manifest at the openspec root.
  * When specDir and outDir coincide, previously generated pages (section and
  * item index.md files) live inside the source tree and must not be
@@ -166,7 +167,6 @@ function readGeneratedDestinations(rootDir: string): Set<string> {
     return new Set()
   }
 }
->>>>>>> 85e0465 (fix: address review on v2 doc sections (index collision, generated docs, recursive detect))
 
 /**
  * Lists markdown files under a directory. With `recursive`, subdirectories are
@@ -241,10 +241,6 @@ function readDocSection(rootDir: string, key: DocSectionKey, exclude: Set<string
   section.rootDocs.sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0))
   section.items.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
   return section
-}
-
-function hasChangeMeta(changeDir: string): boolean {
-  return fs.existsSync(path.join(changeDir, '.openspec.yaml'))
 }
 
 /**
