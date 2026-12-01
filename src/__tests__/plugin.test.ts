@@ -36,6 +36,17 @@ describe('generateOpenSpecPages', () => {
     expect(fs.existsSync(path.join(tmpDir, 'docs', 'changes', 'index.md'))).toBe(true)
   })
 
+  it('writes pages for nested capability paths', () => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-test-'))
+    generateOpenSpecPages({ specDir: FIXTURE, outDir: 'docs', srcDir: tmpDir })
+    const nestedPage = path.join(tmpDir, 'docs', 'specs', 'identity', 'user-auth', 'index.md')
+    expect(fs.existsSync(nestedPage)).toBe(true)
+    const content = fs.readFileSync(nestedPage, 'utf-8')
+    expect(content).toContain('# Identity / User Auth')
+    const specsIndex = fs.readFileSync(path.join(tmpDir, 'docs', 'specs', 'index.md'), 'utf-8')
+    expect(specsIndex).toContain('/docs/specs/identity/user-auth/')
+  })
+
   it('root index contains openspec.dev link', () => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-test-'))
     generateOpenSpecPages({ specDir: FIXTURE, outDir: 'docs', srcDir: tmpDir })
