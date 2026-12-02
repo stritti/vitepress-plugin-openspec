@@ -1,6 +1,62 @@
-import type { CapabilitySpec, Change, OpenSpecFolder } from '../types.js'
+import type { CapabilitySpec, Change, DocCollectionItem, DocSection, OpenSpecFolder } from '../types.js'
 import { humanizeLabel } from './reader.js'
 import { extractSpecDescription, specTitle, stripDeltaMarkers, transformScenarios } from './markdown.js'
+
+/** Display labels for the OpenSpec v2 top-level document sections. */
+export const DOC_SECTION_LABELS: Record<DocSection['key'], string> = {
+  explorations: 'Explorations',
+  initiatives: 'Initiatives',
+  work: 'Work',
+}
+
+function docLink(outDir: string, ...segments: string[]): string {
+  return `/${[outDir, ...segments].join('/')}`.replace(/\.md$/, '')
+}
+
+function docLabel(rel: string): string {
+  return humanizeLabel(rel.replace(/\.md$/, ''))
+}
+
+/**
+ * Generates the index page of a doc section (explorations/, initiatives/, work/),
+ * linking root documents and item index pages.
+ */
+export function generateDocSectionIndexPage(section: DocSection, outDir: string): string {
+  const lines: string[] = []
+  lines.push(`# ${DOC_SECTION_LABELS[section.key]}`)
+  lines.push('')
+  if (section.rootDocs.length === 0 && section.items.length === 0) {
+    lines.push('*No entries yet.*')
+  } else {
+    for (const doc of section.rootDocs) {
+      lines.push(`- [${docLabel(doc.rel)}](${docLink(outDir, section.key, doc.rel)})`)
+    }
+    for (const item of section.items) {
+      lines.push(`- [${item.title ?? humanizeLabel(item.name)}](${docLink(outDir, section.key, item.name, '')})`)
+    }
+  }
+  lines.push('')
+  return lines.join('\n')
+}
+
+/**
+ * Generates the index page of a doc section item (e.g. initiatives/<id>/),
+ * linking all of its markdown documents.
+ */
+export function generateDocItemIndexPage(section: DocSection, item: DocCollectionItem, outDir: string): string {
+  const lines: string[] = []
+  lines.push(`# ${item.title ?? humanizeLabel(item.name)}`)
+  lines.push('')
+  if (item.docs.length === 0) {
+    lines.push('*No documents yet.*')
+  } else {
+    for (const doc of item.docs) {
+      lines.push(`- [${docLabel(doc.rel)}](${docLink(outDir, section.key, item.name, doc.rel)})`)
+    }
+  }
+  lines.push('')
+  return lines.join('\n')
+}
 
 /**
  * Generates VitePress Markdown for a canonical capability spec page.
@@ -105,8 +161,8 @@ export function generateChangesIndexPage(folder: OpenSpecFolder, outDir: string)
 /**
  * Generates the root index page of the openspec documentation section.
  */
-export function generateRootIndexPage(outDir: string): string {
-  return [
+export function generateRootIndexPage(folder: OpenSpecFolder, outDir: string): string {
+  const lines: string[] = [
     '# Project Documentation',
     '',
     "This section is generated from the project's [OpenSpec](https://openspec.dev/) folder.",
@@ -116,5 +172,17 @@ export function generateRootIndexPage(outDir: string): string {
     `- [Specifications](/${outDir}/specs/) — canonical capability specs`,
     `- [Changes](/${outDir}/changes/) — active and archived change proposals`,
     '',
-  ].join('\n')
+  ]
+  const sectionDescriptions: Record<DocSection['key'], string> = {
+    explorations: 'exploration notes',
+    initiatives: 'coordination initiatives',
+    work: 'high-level work items',
+  }
+  for (const section of [folder.explorations, folder.initiatives, folder.work]) {
+    if (section.rootDocs.length > 0 || section.items.length > 0) {
+      lines.push(`- [${DOC_SECTION_LABELS[section.key]}](/${outDir}/${section.key}/) - ${sectionDescriptions[section.key]}`)
+    }
+  }
+  lines.push('')
+  return lines.join('\n')
 }

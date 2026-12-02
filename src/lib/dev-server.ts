@@ -17,6 +17,11 @@ export function readNavigationSignature(options: ResolvedOptions): string {
       specs: folder.specs.map((s) => [s.name, s.title ?? null]),
       changes: folder.changes.map((c) => [c.name, c.title ?? null, c.createdDate ?? null, c.artifacts]),
       archived: folder.archivedChanges.map((c) => [c.name, c.title ?? null, c.archivedDate ?? null, c.artifacts]),
+      sections: [folder.explorations, folder.initiatives, folder.work].map((s) => [
+        s.key,
+        s.rootDocs.map((d) => d.rel),
+        s.items.map((i) => [i.name, i.title ?? null, i.docs.map((d) => d.rel)]),
+      ]),
     })
   } catch {
     return 'unreadable'

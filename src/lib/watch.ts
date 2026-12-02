@@ -78,7 +78,11 @@ export function isPluginGeneratedFile(options: ResolvedOptions, absFile: string)
   const base = path.basename(absFile)
   switch (classifyLayout(options)) {
     case 'equal':
-      return ALWAYS_GENERATED_BASENAMES.has(base)
+      // Plugin-owned metadata files are always generated (the plugin rewrites
+      // them on every run and they are not manifest entries themselves).
+      // An authored index.md inside the shared tree is not in the manifest
+      // and must stay a watchable source file.
+      return base === '.gitignore' || base === '.openspec-manifest.json'
     case 'out-inside-spec':
       // The output tree is nested inside specDir, so every file in it is
       // also inside specDir and could be a real source file. Only the exact

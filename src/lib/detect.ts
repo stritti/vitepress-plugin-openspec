@@ -62,6 +62,28 @@ export function looksLikeOpenSpecDir(dir: string): 'strong' | 'weak' | false {
       // ignore unreadable directories
     }
   }
+  // OpenSpec v2 top-level document sections also mark a real source folder.
+  // The check is recursive to match the reader (work/<id>/slices/.../spec.md).
+  for (const section of ['explorations', 'initiatives', 'work']) {
+    if (dirHasMarkdown(path.join(dir, section), 5)) return 'strong'
+  }
+  return false
+}
+
+/** Recursive best-effort check for markdown files, bounded by `depth`. */
+function dirHasMarkdown(dir: string, depth: number): boolean {
+  if (depth < 0 || !fs.existsSync(dir)) return false
+  let entries: fs.Dirent[]
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true })
+  } catch {
+    return false
+  }
+  for (const entry of entries) {
+    if (entry.name.startsWith('.')) continue
+    if (entry.isFile() && entry.name.endsWith('.md')) return true
+    if (entry.isDirectory() && dirHasMarkdown(path.join(dir, entry.name), depth - 1)) return true
+  }
   return false
 }
 

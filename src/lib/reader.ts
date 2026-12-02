@@ -1,18 +1,29 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { load as yamlLoad } from 'js-yaml'
-import type { CapabilitySpec, Change, ChangeArtifact, OpenSpecFolder } from '../types.js'
+import type {
+  CapabilitySpec,
+  Change,
+  ChangeArtifact,
+  DocSection,
+  DocSectionKey,
+  MarkdownDoc,
+  OpenSpecFolder,
+} from '../types.js'
 
 const ARTIFACT_NAMES: ChangeArtifact[] = ['proposal', 'design', 'tasks']
 
-function readOpenSpecYaml(dir: string): Record<string, unknown> {
-  const yamlPath = path.join(dir, '.openspec.yaml')
-  if (!fs.existsSync(yamlPath)) return {}
+function readYamlFile(filePath: string): Record<string, unknown> {
+  if (!fs.existsSync(filePath)) return {}
   try {
-    return (yamlLoad(fs.readFileSync(yamlPath, 'utf-8')) ?? {}) as Record<string, unknown>
+    return (yamlLoad(fs.readFileSync(filePath, 'utf-8')) ?? {}) as Record<string, unknown>
   } catch {
     return {}
   }
+}
+
+function readOpenSpecYaml(dir: string): Record<string, unknown> {
+  return readYamlFile(path.join(dir, '.openspec.yaml'))
 }
 
 const ACRONYM_DICT: Record<string, string> = {
@@ -137,6 +148,118 @@ export function hasChangeRootMarker(changeDir: string): boolean {
   return CHANGE_ROOT_MARKERS.some((marker) => fs.existsSync(path.join(changeDir, marker)))
 }
 
+const MANIFEST_FILENAME = '.openspec-manifest.json'
+
+/**
+ * Absolute paths recorded in the generation manifest inside `dir`. When the
+ * output directory coincides with (or is nested inside) a scanned source
+ * directory, previously generated pages live inside the source tree and must
+ * not be rediscovered as authored documents.
+ */
+function readManifestPaths(dir: string): Set<string> {
+  const manifestPath = path.join(dir, MANIFEST_FILENAME)
+  if (!fs.existsSync(manifestPath)) return new Set()
+  try {
+    const parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf-8')) as unknown
+    if (!Array.isArray(parsed)) return new Set()
+    return new Set(
+      parsed.filter((f): f is string => typeof f === 'string').map((f) => path.resolve(dir, f)),
+    )
+  } catch {
+    return new Set()
+  }
+}
+
+/**
+ * Lists markdown files under a directory. With `recursive`, subdirectories are
+ * walked (dot-directories are skipped); otherwise only files directly in the
+ * directory are returned. `rel` uses forward slashes on every platform.
+ * Paths in `exclude` (previously generated output) are skipped.
+ */
+function listMarkdownFiles(dir: string, recursive: boolean, exclude: Set<string>): MarkdownDoc[] {
+  const docs: MarkdownDoc[] = []
+  const walk = (current: string, prefix: string, excluded: Set<string>): void => {
+    let entries: fs.Dirent[]
+    try {
+      entries = fs.readdirSync(current, { withFileTypes: true })
+    } catch (err) {
+      // A directory that vanished mid-walk is fine; other read failures must
+      // propagate so generation aborts instead of cleaning up previous output.
+      if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return
+      throw err
+    }
+    for (const entry of entries) {
+      if (entry.name.startsWith('.')) continue
+      if (entry.isDirectory()) {
+        const childPath = path.join(current, entry.name)
+        // A nested output directory carries its own manifest: exclude its
+        // recorded destinations, but keep walking so authored documents that
+        // live beside generated files in the same directory are preserved.
+        const childExclude = new Set([...excluded, ...readManifestPaths(childPath)])
+        if (recursive) walk(childPath, `${prefix}${entry.name}/`, childExclude)
+      } else if (entry.isFile() && entry.name.endsWith('.md')) {
+        const abs = path.join(current, entry.name)
+        if (excluded.has(path.resolve(abs))) continue
+        docs.push({ rel: `${prefix}${entry.name}`, abs })
+      }
+    }
+  }
+  walk(dir, '', exclude)
+  return docs.sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0))
+}
+
+/** Metadata file read for item titles, per section (initiatives use .initiative.yaml). */
+const SECTION_META_FILES: Partial<Record<DocSectionKey, string>> = {
+  initiatives: '.initiative.yaml',
+}
+
+/**
+ * Reads an OpenSpec v2 top-level document section (explorations/, initiatives/,
+ * work/): markdown files directly in the section root become `rootDocs`, each
+ * subdirectory with at least one markdown file becomes an item whose docs are
+ * discovered recursively. Returns an empty section when the directory is missing.
+ */
+function readDocSection(rootDir: string, key: DocSectionKey, exclude: Set<string>): DocSection {
+  const section: DocSection = { key, rootDocs: [], items: [] }
+  const sectionDir = path.join(rootDir, key)
+  if (!fs.existsSync(sectionDir)) return section
+  let entries: fs.Dirent[]
+  try {
+    entries = fs.readdirSync(sectionDir, { withFileTypes: true })
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return section
+    throw err
+  }
+  // A section that is itself the output directory carries a manifest; its
+  // recorded destinations are excluded as well.
+  const sectionExclude = new Set([...exclude, ...readManifestPaths(sectionDir)])
+  const metaFile = SECTION_META_FILES[key]
+  for (const entry of entries) {
+    if (entry.name.startsWith('.')) continue
+    const entryPath = path.join(sectionDir, entry.name)
+    if (entry.isDirectory()) {
+      // An item directory may itself be (or contain) the output directory;
+      // exclude its manifest-recorded destinations but keep its authored docs.
+      const itemExclude = new Set([...sectionExclude, ...readManifestPaths(entryPath)])
+      const docs = listMarkdownFiles(entryPath, true, itemExclude)
+      if (docs.length === 0) continue
+      const meta = metaFile ? readYamlFile(path.join(entryPath, metaFile)) : {}
+      section.items.push({
+        name: entry.name,
+        title: meta.title ? String(meta.title) : undefined,
+        dir: entryPath,
+        docs,
+      })
+    } else if (entry.isFile() && entry.name.endsWith('.md')) {
+      if (sectionExclude.has(path.resolve(entryPath))) continue
+      section.rootDocs.push({ rel: entry.name, abs: entryPath })
+    }
+  }
+  section.rootDocs.sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0))
+  section.items.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+  return section
+}
+
 /**
  * Scans an openspec/ directory and returns a structured representation of all
  * canonical specs, active changes, and archived changes.
@@ -204,5 +327,11 @@ export function readOpenSpecFolder(dir: string): OpenSpecFolder {
     }
   }
 
-  return { dir: resolved, specs, changes, archivedChanges }
+  // --- OpenSpec v2 top-level document sections ---
+  const generated = readManifestPaths(resolved)
+  const explorations = readDocSection(resolved, 'explorations', generated)
+  const initiatives = readDocSection(resolved, 'initiatives', generated)
+  const work = readDocSection(resolved, 'work', generated)
+
+  return { dir: resolved, specs, changes, archivedChanges, explorations, initiatives, work }
 }

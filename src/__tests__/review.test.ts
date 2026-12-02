@@ -112,6 +112,44 @@ describe('overlapping specDir/outDir (review: source files must survive)', () =>
   })
 })
 
+describe('v2 doc sections in overlapping layouts (review fixes)', () => {
+  it('does not overwrite an authored item index.md when specDir == outDir', () => {
+    const dir = tmpDir()
+    try {
+      const specDir = path.join(dir, 'openspec')
+      fs.cpSync(FIXTURE, specDir, { recursive: true })
+      const authored = path.join(specDir, 'work', 'platform-refresh', 'index.md')
+      fs.writeFileSync(authored, '# Authored Index\n\nOriginal content.\n')
+      generateOpenSpecPages({ specDir, outDir: 'openspec', srcDir: dir })
+      expect(fs.readFileSync(authored, 'utf-8')).toContain('# Authored Index')
+      const manifest = JSON.parse(
+        fs.readFileSync(path.join(specDir, '.openspec-manifest.json'), 'utf-8'),
+      ) as string[]
+      expect(manifest).not.toContain(path.join('work', 'platform-refresh', 'index.md'))
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('does not rediscover previously generated index pages as source documents', () => {
+    const dir = tmpDir()
+    try {
+      const specDir = path.join(dir, 'openspec')
+      fs.cpSync(FIXTURE, specDir, { recursive: true })
+      generateOpenSpecPages({ specDir, outDir: 'openspec', srcDir: dir })
+      // remove the item's real documents; only the generated index.md remains
+      fs.rmSync(path.join(specDir, 'work', 'platform-refresh', 'goal.md'))
+      fs.rmSync(path.join(specDir, 'work', 'platform-refresh', 'slices'), { recursive: true })
+      generateOpenSpecPages({ specDir, outDir: 'openspec', srcDir: dir })
+      const workIndex = fs.readFileSync(path.join(specDir, 'work', 'index.md'), 'utf-8')
+      expect(workIndex).not.toContain('platform-refresh')
+      expect(fs.existsSync(path.join(specDir, 'work', 'platform-refresh', 'index.md'))).toBe(false)
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
 describe('watcher guard (review: no ENOENT when specDir is missing)', () => {
   it('withOpenSpec leaves themeConfig untouched and does not throw for missing specDir', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})

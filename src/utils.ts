@@ -9,5 +9,7 @@ export {
   generateSpecsIndexPage,
   generateChangeIndexPage,
   generateChangesIndexPage,
+  generateDocSectionIndexPage,
+  generateDocItemIndexPage,
 } from './lib/pages.js'
 export { generateOpenSpecSidebar, openspecNav } from './lib/navigation.js'

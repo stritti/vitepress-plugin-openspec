@@ -128,6 +128,45 @@ export interface OpenSpecFolder {
   changes: Change[]
   /** Archived changes from openspec/changes/archive/ */
   archivedChanges: Change[]
+  /** OpenSpec v2 top-level section: openspec/explorations/ */
+  explorations: DocSection
+  /** OpenSpec v2 top-level section: openspec/initiatives/ */
+  initiatives: DocSection
+  /** OpenSpec v2 top-level section: openspec/work/ */
+  work: DocSection
+}
+
+/** Top-level openspec/ sections that hold plain markdown documents (OpenSpec v2). */
+export type DocSectionKey = 'explorations' | 'initiatives' | 'work'
+
+/** A markdown document discovered under an openspec/ section. */
+export interface MarkdownDoc {
+  /** Path relative to the section (root docs) or item directory, forward slashes, including `.md` */
+  rel: string
+  /** Absolute path of the markdown file */
+  abs: string
+}
+
+/** A subdirectory item of a doc section, e.g. openspec/initiatives/<id>/ or openspec/work/<work-id>/. */
+export interface DocCollectionItem {
+  /** Directory name (kebab-case id) */
+  name: string
+  /** Optional display title from the item's metadata file (e.g. `.initiative.yaml`) */
+  title?: string
+  /** Absolute path to the item directory */
+  dir: string
+  /** All markdown files under the item directory, discovered recursively */
+  docs: MarkdownDoc[]
+}
+
+/** A top-level openspec/ document section (explorations/, initiatives/, work/). */
+export interface DocSection {
+  /** Section key (directory name under openspec/) */
+  key: DocSectionKey
+  /** Markdown files directly in the section root (e.g. explorations/<name>.md, work/README.md) */
+  rootDocs: MarkdownDoc[]
+  /** Subdirectory items of the section */
+  items: DocCollectionItem[]
 }
 
 /**
