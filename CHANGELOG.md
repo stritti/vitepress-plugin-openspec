@@ -1,3 +1,19 @@
+# [0.9.0](https://github.com/stritti/vitepress-plugin-openspec/compare/v0.8.8...v0.9.0) (2026-12-02)
+
+
+### Bug Fixes
+
+* exclude manifest-marked output from artifact-based source detection ([c9224b5](https://github.com/stritti/vitepress-plugin-openspec/commit/c9224b583f6e7eacc1ce9d25f1797421bac27906))
+* propagate spec discovery errors and follow symlinked spec.md ([62896c1](https://github.com/stritti/vitepress-plugin-openspec/commit/62896c1095fb73bdf22caaa4950af4081ea8c85a))
+* **release:** use Node 26 in publish workflow for semantic-release v26 ([f2c65bb](https://github.com/stritti/vitepress-plugin-openspec/commit/f2c65bb03d45d370644255ca147fff33a376c7a7))
+
+
+### Features
+
+* discover nested capability paths under openspec/specs recursively ([39207fb](https://github.com/stritti/vitepress-plugin-openspec/commit/39207fb57bfa0b03323c1a82384bf31e3d509cfa))
+* recognize changes without .openspec.yaml via artifact markers ([11d2dd9](https://github.com/stritti/vitepress-plugin-openspec/commit/11d2dd9bb5f3537d5f477fe76522f1a443f9f77f))
+* use goal from .openspec.yaml as change title fallback (OpenSpec v2) ([8e1cce5](https://github.com/stritti/vitepress-plugin-openspec/commit/8e1cce5382f376dcb299d71539af823f441ec11e))
+
 ## [0.8.8](https://github.com/stritti/vitepress-plugin-openspec/compare/v0.8.7...v0.8.8) (2026-11-04)
 
 
