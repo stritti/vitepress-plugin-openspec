@@ -29,11 +29,27 @@ describe('watch event filtering', () => {
   })
 
   it('still accepts genuine source edits under the zero-config overlapping layout', () => {
-    // specDir === absoluteOutDir: source spec.md must trigger regeneration
-    expect(isSourceArtifactEvent(overlapping, path.join(overlapping.specDir, 'specs', 'auth', 'spec.md'))).toBe(true)
-    // while generated index pages do not
-    expect(isSourceArtifactEvent(overlapping, path.join(overlapping.absoluteOutDir, 'specs', 'auth', 'index.md'))).toBe(false)
-    expect(isPluginGeneratedFile(overlapping, path.join(overlapping.absoluteOutDir, 'specs', 'auth', 'index.md'))).toBe(true)
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-equal-'))
+    try {
+      const equal = resolveOptions({ specDir: path.join(dir, 'openspec'), outDir: 'openspec', srcDir: dir })
+      // specDir === absoluteOutDir: source spec.md must trigger regeneration
+      expect(isSourceArtifactEvent(equal, path.join(equal.specDir, 'specs', 'auth', 'spec.md'))).toBe(true)
+      // a manifest-recorded generated index page is generated and not a source
+      fs.mkdirSync(equal.absoluteOutDir, { recursive: true })
+      fs.writeFileSync(
+        path.join(equal.absoluteOutDir, '.openspec-manifest.json'),
+        JSON.stringify(['specs/auth/index.md']),
+      )
+      invalidateGeneratedDestinations(equal.absoluteOutDir)
+      expect(isPluginGeneratedFile(equal, path.join(equal.absoluteOutDir, 'specs', 'auth', 'index.md'))).toBe(true)
+      expect(isSourceArtifactEvent(equal, path.join(equal.absoluteOutDir, 'specs', 'auth', 'index.md'))).toBe(false)
+      // an authored index.md NOT recorded in the manifest stays a watchable source
+      const authored = path.join(equal.specDir, 'work', 'demo', 'index.md')
+      expect(isPluginGeneratedFile(equal, authored)).toBe(false)
+      expect(isSourceArtifactEvent(equal, authored)).toBe(true)
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it('accepts artifact add/remove events under the overlapping layout', () => {

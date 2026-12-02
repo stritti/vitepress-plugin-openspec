@@ -148,20 +148,22 @@ export function hasChangeRootMarker(changeDir: string): boolean {
   return CHANGE_ROOT_MARKERS.some((marker) => fs.existsSync(path.join(changeDir, marker)))
 }
 
+const MANIFEST_FILENAME = '.openspec-manifest.json'
+
 /**
- * Absolute paths recorded in the generation manifest at the openspec root.
- * When specDir and outDir coincide, previously generated pages (section and
- * item index.md files) live inside the source tree and must not be
- * rediscovered as authored documents.
+ * Absolute paths recorded in the generation manifest inside `dir`. When the
+ * output directory coincides with (or is nested inside) a scanned source
+ * directory, previously generated pages live inside the source tree and must
+ * not be rediscovered as authored documents.
  */
-function readGeneratedDestinations(rootDir: string): Set<string> {
-  const manifestPath = path.join(rootDir, '.openspec-manifest.json')
+function readManifestPaths(dir: string): Set<string> {
+  const manifestPath = path.join(dir, MANIFEST_FILENAME)
   if (!fs.existsSync(manifestPath)) return new Set()
   try {
     const parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf-8')) as unknown
     if (!Array.isArray(parsed)) return new Set()
     return new Set(
-      parsed.filter((f): f is string => typeof f === 'string').map((f) => path.resolve(rootDir, f)),
+      parsed.filter((f): f is string => typeof f === 'string').map((f) => path.resolve(dir, f)),
     )
   } catch {
     return new Set()
@@ -180,13 +182,19 @@ function listMarkdownFiles(dir: string, recursive: boolean, exclude: Set<string>
     let entries: fs.Dirent[]
     try {
       entries = fs.readdirSync(current, { withFileTypes: true })
-    } catch {
-      return
+    } catch (err) {
+      // A directory that vanished mid-walk is fine; other read failures must
+      // propagate so generation aborts instead of cleaning up previous output.
+      if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return
+      throw err
     }
     for (const entry of entries) {
       if (entry.name.startsWith('.')) continue
       if (entry.isDirectory()) {
-        if (recursive) walk(path.join(current, entry.name), `${prefix}${entry.name}/`)
+        const childPath = path.join(current, entry.name)
+        // Prune generated output subtrees: they carry their own manifest
+        if (fs.existsSync(path.join(childPath, MANIFEST_FILENAME))) continue
+        if (recursive) walk(childPath, `${prefix}${entry.name}/`)
       } else if (entry.isFile() && entry.name.endsWith('.md')) {
         const abs = path.join(current, entry.name)
         if (exclude.has(path.resolve(abs))) continue
@@ -216,15 +224,21 @@ function readDocSection(rootDir: string, key: DocSectionKey, exclude: Set<string
   let entries: fs.Dirent[]
   try {
     entries = fs.readdirSync(sectionDir, { withFileTypes: true })
-  } catch {
-    return section
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return section
+    throw err
   }
+  // A section that is itself the output directory carries a manifest; its
+  // recorded destinations are excluded as well.
+  const sectionExclude = new Set([...exclude, ...readManifestPaths(sectionDir)])
   const metaFile = SECTION_META_FILES[key]
   for (const entry of entries) {
     if (entry.name.startsWith('.')) continue
     const entryPath = path.join(sectionDir, entry.name)
     if (entry.isDirectory()) {
-      const docs = listMarkdownFiles(entryPath, true, exclude)
+      // Skip generated output nested inside the section (own manifest)
+      if (fs.existsSync(path.join(entryPath, MANIFEST_FILENAME))) continue
+      const docs = listMarkdownFiles(entryPath, true, sectionExclude)
       if (docs.length === 0) continue
       const meta = metaFile ? readYamlFile(path.join(entryPath, metaFile)) : {}
       section.items.push({
@@ -234,7 +248,7 @@ function readDocSection(rootDir: string, key: DocSectionKey, exclude: Set<string
         docs,
       })
     } else if (entry.isFile() && entry.name.endsWith('.md')) {
-      if (exclude.has(path.resolve(entryPath))) continue
+      if (sectionExclude.has(path.resolve(entryPath))) continue
       section.rootDocs.push({ rel: entry.name, abs: entryPath })
     }
   }
@@ -311,7 +325,7 @@ export function readOpenSpecFolder(dir: string): OpenSpecFolder {
   }
 
   // --- OpenSpec v2 top-level document sections ---
-  const generated = readGeneratedDestinations(resolved)
+  const generated = readManifestPaths(resolved)
   const explorations = readDocSection(resolved, 'explorations', generated)
   const initiatives = readDocSection(resolved, 'initiatives', generated)
   const work = readDocSection(resolved, 'work', generated)

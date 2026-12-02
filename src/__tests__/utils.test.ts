@@ -636,6 +636,49 @@ describe('OpenSpec v2 top-level sections', () => {
     expect(workLinks).toContain('/openspec/work/README')
   })
 
+  it('prunes generated output subtrees that carry their own manifest', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-nested-out-'))
+    try {
+      fs.mkdirSync(path.join(dir, 'work', 'demo'), { recursive: true })
+      fs.writeFileSync(path.join(dir, 'work', 'demo', 'goal.md'), '# Goal')
+      // simulated output nested inside the section
+      fs.mkdirSync(path.join(dir, 'work', 'generated'), { recursive: true })
+      fs.writeFileSync(path.join(dir, 'work', 'generated', '.openspec-manifest.json'), '["index.md"]')
+      fs.writeFileSync(path.join(dir, 'work', 'generated', 'index.md'), '# Generated')
+      const folder = readOpenSpecFolder(dir)
+      expect(folder.work.items.map((i) => i.name)).toEqual(['demo'])
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('excludes destinations recorded in a section-level manifest', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-section-manifest-'))
+    try {
+      fs.mkdirSync(path.join(dir, 'work', 'demo'), { recursive: true })
+      fs.writeFileSync(path.join(dir, 'work', 'demo', 'goal.md'), '# Goal')
+      // the section itself is the output dir: manifest at work/ root
+      fs.writeFileSync(path.join(dir, 'work', '.openspec-manifest.json'), '["index.md"]')
+      fs.writeFileSync(path.join(dir, 'work', 'index.md'), '# Generated section index')
+      const folder = readOpenSpecFolder(dir)
+      expect(folder.work.rootDocs).toEqual([])
+      expect(folder.work.items.map((i) => i.name)).toEqual(['demo'])
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('propagates section discovery read errors instead of silently returning empty sections', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-section-err-'))
+    try {
+      // "explorations" as a regular file makes readdirSync fail with ENOTDIR
+      fs.writeFileSync(path.join(dir, 'explorations'), 'not a directory')
+      expect(() => readOpenSpecFolder(dir)).toThrow()
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   it('returns empty sections for a classic openspec layout', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-classic-'))
     try {
