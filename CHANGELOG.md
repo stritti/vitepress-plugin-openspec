@@ -1,3 +1,17 @@
+# [0.10.0](https://github.com/stritti/vitepress-plugin-openspec/compare/v0.9.0...v0.10.0) (2026-12-02)
+
+
+### Bug Fixes
+
+* address review on v2 doc sections (index collision, generated docs, recursive detect) ([8c87a58](https://github.com/stritti/vitepress-plugin-openspec/commit/8c87a58863babdc1cbed4d135d3f733a7313d9e7))
+* address second review round on v2 doc sections ([9a7ae02](https://github.com/stritti/vitepress-plugin-openspec/commit/9a7ae02c4a1acd484a3da1bb39c87f4c4179313b))
+* address third review round on v2 doc sections ([ab9267b](https://github.com/stritti/vitepress-plugin-openspec/commit/ab9267bbcb58e431b623bb0104e2331020aef632))
+
+
+### Features
+
+* render OpenSpec v2 top-level sections (explorations, initiatives, work) ([a519f56](https://github.com/stritti/vitepress-plugin-openspec/commit/a519f56d99d6623315f45c2bfc8130318f76f143))
+
 # [0.9.0](https://github.com/stritti/vitepress-plugin-openspec/compare/v0.8.8...v0.9.0) (2026-12-02)
 
 
