@@ -652,6 +652,24 @@ describe('OpenSpec v2 top-level sections', () => {
     }
   })
 
+  it('keeps authored docs in an item directory that is itself the output dir', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-item-output-'))
+    try {
+      const itemDir = path.join(dir, 'work', 'demo')
+      fs.mkdirSync(itemDir, { recursive: true })
+      fs.writeFileSync(path.join(itemDir, 'goal.md'), '# Authored goal')
+      // the item dir doubles as absoluteOutDir: manifest + generated index
+      fs.writeFileSync(path.join(itemDir, '.openspec-manifest.json'), '["index.md"]')
+      fs.writeFileSync(path.join(itemDir, 'index.md'), '# Generated')
+      const folder = readOpenSpecFolder(dir)
+      const item = folder.work.items.find((i) => i.name === 'demo')!
+      expect(item).toBeDefined()
+      expect(item.docs.map((d) => d.rel)).toEqual(['goal.md'])
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   it('excludes destinations recorded in a section-level manifest', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-section-manifest-'))
     try {

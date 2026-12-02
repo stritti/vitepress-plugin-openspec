@@ -178,7 +178,7 @@ function readManifestPaths(dir: string): Set<string> {
  */
 function listMarkdownFiles(dir: string, recursive: boolean, exclude: Set<string>): MarkdownDoc[] {
   const docs: MarkdownDoc[] = []
-  const walk = (current: string, prefix: string): void => {
+  const walk = (current: string, prefix: string, excluded: Set<string>): void => {
     let entries: fs.Dirent[]
     try {
       entries = fs.readdirSync(current, { withFileTypes: true })
@@ -192,17 +192,19 @@ function listMarkdownFiles(dir: string, recursive: boolean, exclude: Set<string>
       if (entry.name.startsWith('.')) continue
       if (entry.isDirectory()) {
         const childPath = path.join(current, entry.name)
-        // Prune generated output subtrees: they carry their own manifest
-        if (fs.existsSync(path.join(childPath, MANIFEST_FILENAME))) continue
-        if (recursive) walk(childPath, `${prefix}${entry.name}/`)
+        // A nested output directory carries its own manifest: exclude its
+        // recorded destinations, but keep walking so authored documents that
+        // live beside generated files in the same directory are preserved.
+        const childExclude = new Set([...excluded, ...readManifestPaths(childPath)])
+        if (recursive) walk(childPath, `${prefix}${entry.name}/`, childExclude)
       } else if (entry.isFile() && entry.name.endsWith('.md')) {
         const abs = path.join(current, entry.name)
-        if (exclude.has(path.resolve(abs))) continue
+        if (excluded.has(path.resolve(abs))) continue
         docs.push({ rel: `${prefix}${entry.name}`, abs })
       }
     }
   }
-  walk(dir, '')
+  walk(dir, '', exclude)
   return docs.sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0))
 }
 
@@ -236,9 +238,10 @@ function readDocSection(rootDir: string, key: DocSectionKey, exclude: Set<string
     if (entry.name.startsWith('.')) continue
     const entryPath = path.join(sectionDir, entry.name)
     if (entry.isDirectory()) {
-      // Skip generated output nested inside the section (own manifest)
-      if (fs.existsSync(path.join(entryPath, MANIFEST_FILENAME))) continue
-      const docs = listMarkdownFiles(entryPath, true, sectionExclude)
+      // An item directory may itself be (or contain) the output directory;
+      // exclude its manifest-recorded destinations but keep its authored docs.
+      const itemExclude = new Set([...sectionExclude, ...readManifestPaths(entryPath)])
+      const docs = listMarkdownFiles(entryPath, true, itemExclude)
       if (docs.length === 0) continue
       const meta = metaFile ? readYamlFile(path.join(entryPath, metaFile)) : {}
       section.items.push({

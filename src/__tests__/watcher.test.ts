@@ -47,6 +47,11 @@ describe('watch event filtering', () => {
       const authored = path.join(equal.specDir, 'work', 'demo', 'index.md')
       expect(isPluginGeneratedFile(equal, authored)).toBe(false)
       expect(isSourceArtifactEvent(equal, authored)).toBe(true)
+      // plugin-owned metadata files stay excluded (no regeneration loop)
+      expect(isPluginGeneratedFile(equal, path.join(equal.absoluteOutDir, '.openspec-manifest.json'))).toBe(true)
+      expect(isSourceArtifactEvent(equal, path.join(equal.absoluteOutDir, '.openspec-manifest.json'))).toBe(false)
+      expect(isPluginGeneratedFile(equal, path.join(equal.absoluteOutDir, '.gitignore'))).toBe(true)
+      expect(isSourceArtifactEvent(equal, path.join(equal.absoluteOutDir, '.gitignore'))).toBe(false)
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
     }
